@@ -97,7 +97,65 @@ From the response, store these fields:
 
 ## 6. Tracking
 
-`GET /trackings/{tracking_number}` returns `status`, `carrier` and `events[]` (`status`, `description`, `location`, `timestamp`).
+`GET /trackings/{tracking_id}` takes the `tracking.id` stored from the shipment (not the carrier's tracking number). Inside the envelope, `data` holds:
+
+- `status`: the current status, an object `{code, detail, message, location, date, carrier: {code, detail, message}}`. Branch on `status.code`. `carrier` is the carrier's raw status, for display only.
+- `history[]`: earlier statuses, same shape.
+- `direction` (`outgoing` / `incoming`), `carrier.shipment_id` (the carrier's tracking number), `carrier.tracking_url`.
+
+Status codes (hyphens, not underscores):
+
+| `code` | Meaning |
+|---|---|
+| `pending` | Created, not yet handed to the carrier |
+| `in-transit` | Handed to the carrier, in transit |
+| `in-delivery` | Out for delivery |
+| `delayed` | Delivery attempt failed or waiting at a branch; delivery continues |
+| `delivered` | Delivered (final) |
+| `undelivered` | Lost or cannot be delivered to either party (final) |
+| `returned` | Returned to the sender (final) |
+| `canceled` | Shipment canceled (final) |
+| `unknown` | Carrier status not mapped yet; keep polling |
+
+A return shipment (`direction: incoming`) that cannot be delivered ends as `undelivered`, not `returned`.
+
+## Webhooks
+
+Instead of polling, the customer can enter a URL under Settings → Notifications → Webhook in the panel (Pro plan and above) and pick the events: `in-transit`, `in-delivery`, `delivered`, `delayed`. The plan is taken from when the shipment was created. Shipink then sends a `POST` with a JSON body. The body is **not** wrapped in the envelope:
+
+```json
+{
+  "event": "tracking_status_changed",
+  "id": "track_abc123",
+  "order_id": "ord_7f3c2a",
+  "shipment_id": "shp_91d0e4",
+  "carrier_shipment_id": "507855220681824288",
+  "user_id": "usr_12de71c5",
+  "direction": "outgoing",
+  "tracking": {
+    "id": "track_abc123",
+    "url": "https://kargo.aras.com.tr/track/507855220681824288",
+    "status": "in-transit",
+    "previous_status": "pending",
+    "detail": "",
+    "location": "Ankara",
+    "message": "Kargo transfer merkezinde",
+    "event_time": "2026-12-03T08:30:00Z",
+    "carrier": { "id": "aras", "code": "2", "detail": "Transfer merkezinde", "message": "Kargo transfer merkezinde" }
+  },
+  "sales_channel": { "name": "Shopify", "id": "shopify", "order_number": "#1042", "url": "https://magaza.myshopify.com", "logo": "https://..." },
+  "desi": 3,
+  "weight": 2.5,
+  "price": 89.9,
+  "currency": "TRY",
+  "timestamp": "2026-12-03T08:31:02Z"
+}
+```
+
+- Match it to your order with `order_id` / `shipment_id`. `sales_channel` is always present; its fields are empty strings for orders without a sales channel.
+- **Signature:** if the customer set a signing secret, the request carries `X-Shipink-Signature: sha256=<hex HMAC-SHA256 of the raw body>`. Compute it over the raw bytes before parsing and compare in constant time.
+- **Delivery:** 10 s timeout, up to 3 attempts. Network errors, `5xx` and `429` are retried; any other `4xx` stops delivery. Answer `2xx` quickly and do the work afterwards.
+- Delivery is at most a few attempts, so a missed event is possible: poll `GET /trackings/{tracking_id}` for shipments that stay quiet too long.
 
 ## Cancel and returns
 

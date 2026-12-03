@@ -25,6 +25,7 @@ Error responses use the standard envelope:
 |---|---|---|---|
 | 400 | `INVALID_INPUT` | Body failed validation | Fix the fields in `details`. Do not retry unchanged. |
 | 400 | `CREDENTIALS_INVALID` | One of the customer's own carrier accounts has bad credentials. The message names the carrier. | The customer updates the carrier account in the panel, then retry. |
+| 400 | `SENDER_REGISTRATION_PENDING` | Aras: the sender address (warehouse) was registered with the carrier today and is active from the next day | Retry the next day. Do not loop. |
 | 401 | – | Missing or expired token | Refresh the token (`POST /token` with `refresh_token`) once, then retry. If the refresh also fails, log in again. |
 | 404 | `NOT_FOUND` | No such resource | Do not retry. |
 | 503 | `CARRIER_UNAVAILABLE` | Carrier unreachable | Safe to retry with backoff. No shipment was created and any charge was reverted. |

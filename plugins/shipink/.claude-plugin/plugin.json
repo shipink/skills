@@ -1,6 +1,6 @@
 {
   "name": "shipink",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Build Shipink API integrations: create orders, compare carrier rates, buy shipping labels and track deliveries.",
   "author": {
     "name": "Shipink",

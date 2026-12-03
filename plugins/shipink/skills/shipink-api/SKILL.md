@@ -35,7 +35,7 @@ Build against **test** first. Real cards do not work there; use Craftgate test c
 ## Core flow
 
 ```
-POST /token → (GET /warehouses, once) → POST /orders → POST /rates → POST /shipments → label PDF → GET /trackings/{tracking_number}
+POST /token → (GET /warehouses, once) → POST /orders → POST /rates → POST /shipments → label PDF → GET /trackings/{tracking_id}
 ```
 
 1. **Warehouse** = sender address. `GET /warehouses` and reuse its `id`. Create one with `POST /warehouses` only if none exists.
@@ -43,7 +43,7 @@ POST /token → (GET /warehouses, once) → POST /orders → POST /rates → POS
 3. **Rates**: `POST /rates` with `warehouse_id`, `recipient` (an **array** with one address), `packages`, optional `payment_type`. Each rate gives the `carrier_service.id` and `carrier_account_id` to pass on.
 4. **Shipment**: `POST /shipments` with `order_id`, `carrier_service_id`, `carrier_account_id`, `warehouse_id`, `packages`, plus `card_id` when the rate's `provider` is `shipink`.
 5. **Label**: `document.labels[].pdf|png|zpl`. The link 404s until `process` is `ready`.
-6. **Tracking**: `GET /trackings/{tracking_number}` or `tracking.url` on the shipment.
+6. **Tracking**: `GET /trackings/{tracking.id}` (Shipink's tracking id from the shipment, not the carrier's tracking number), `tracking.url` on the shipment, or a webhook. Status codes are hyphenated (`in-transit`, `in-delivery`): see `references/flows.md`.
 
 ## Things that bite
 
@@ -57,6 +57,7 @@ POST /token → (GET /warehouses, once) → POST /orders → POST /rates → POS
 - **Cash on delivery:** add `payment: {type: "CODCash" | "CODCredit", amount, currency}`. Only some services support it: pass `payment_type` to `/rates` to filter, or check `carrier_services[].payment_type.cod_cash|cod_credit` on `GET /carrier-accounts`. Leave `payment` out for a normal sender-paid shipment.
 - **Returns:** `direction: "incoming"`. A return code nobody hands a parcel in for within 7 days is cancelled automatically.
 - **Cancel** = `DELETE /shipments/{id}`.
+- **Aras: new sender address.** Aras needs a day to activate a newly registered sender address. Until then `POST /shipments` returns `400 SENDER_REGISTRATION_PENDING`: retry the next day, not in a loop.
 - **Addresses** need `street, city, state, zip, country_code` (ISO-2). Use Turkish province and district names as written (`İstanbul`, `Maltepe`). Include the country code in phone numbers (`905321234567`).
 - **Packages:** `weight` + `weight_unit` are required. Send `height/length/width` + `dimension_unit` too: desi (volumetric weight) usually decides the price, and wrong dimensions are billed later as a weight difference.
 - **Label language:** `X-Language: tr|en` header on `POST /shipments`.
